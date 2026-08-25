@@ -7,13 +7,113 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum StoryStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  ARCHIVED
+}
+
+enum ThreadStatus {
+  OPEN
+  RESOLVED
+  REOPENED
+}
+
+enum AuthorRole {
+  CLIENT
+  DEVELOPER
+  AI
+}
+
 model Task {
   id          Int      @id @default(autoincrement())
   title       String   @db.VarChar(200)
   description String   @default("") @db.Text
   isCompleted Boolean  @default(false) @map("is_completed")
   createdAt   DateTime @default(now()) @map("created_at")
+  storyId     Int?     @map("story_id")
+  story       UserStory? @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@map("tasks")
+}
+
+model UserStory {
+  id                 Int           @id @default(autoincrement())
+  title              String        @db.VarChar(255)
+  templateId         String        @default("corporate") @map("template_id") @db.VarChar(50)
+  status             StoryStatus   @default(DRAFT)
+
+  // Estructura ágil semántica
+  role               String        @default("") @db.VarChar(150)
+  goal               String        @default("") @db.Text
+  benefit            String        @default("") @db.Text
+
+  // Documento estructurado (JSON de Tiptap / ProseMirror)
+  documentContent    Json          @default("{}")
+
+  // Criterios de aceptación y notas técnicas
+  acceptanceCriteria Json          @default("[]") @map("acceptance_criteria")
+  technicalNotes     String        @default("") @map("technical_notes") @db.Text
+
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  tasks              Task[]
+  commentThreads     CommentThread[]
+  versions           StoryVersion[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("user_stories")
+}
+
+model CommentThread {
+  id          String        @id @default(uuid())
+  storyId     Int           @map("story_id")
+  status      ThreadStatus  @default(OPEN)
+
+  // Anclaje al rango de texto en el editor
+  anchorFrom  Int?          @map("anchor_from")
+  anchorTo    Int?          @map("anchor_to")
+  quoteText   String        @map("quote_text") @db.Text
+
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  story       UserStory     @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  comments    Comment[]
+
+  @@index([storyId, status])
+  @@map("comment_threads")
+}
+
+model Comment {
+  id         String        @id @default(uuid())
+  threadId   String        @map("thread_id")
+  authorName String        @map("author_name") @db.VarChar(100)
+  authorRole AuthorRole    @default(CLIENT) @map("author_role")
+  content    String        @db.Text
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  thread     CommentThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId])
+  @@map("comments")
+}
+
+model StoryVersion {
+  id              Int       @id @default(autoincrement())
+  storyId         Int       @map("story_id")
+  versionNumber   Int       @map("version_number")
+  title           String    @db.VarChar(255)
+  documentContent Json
+  createdById     String?   @map("created_by_id") @db.VarChar(100)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  story           UserStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, versionNumber])
+  @@map("story_versions")
 }
